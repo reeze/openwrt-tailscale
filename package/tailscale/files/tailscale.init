@@ -13,6 +13,7 @@ start_service() {
   local state_file
   local port
   local std_err std_out
+  local enable_relay relay_server_port relay_target
 
   config_load tailscale
   config_get_bool std_out "settings" log_stdout 1
@@ -20,6 +21,8 @@ start_service() {
   config_get port "settings" port 41641
   config_get state_file "settings" state_file /etc/tailscale/tailscaled.state
   config_get fw_mode "settings" fw_mode nftables
+  config_get_bool enable_relay "settings" enable_relay 0
+  config_get relay_server_port "settings" relay_server_port ""
 
   /usr/sbin/tailscaled --cleanup
 
@@ -45,6 +48,20 @@ start_service() {
   procd_set_param stderr "$std_err"
 
   procd_close_instance
+
+  if [ -n "$relay_server_port" ]; then
+    relay_target=0
+    [ "$enable_relay" -eq 1 ] && relay_target="$relay_server_port"
+
+    (
+      i=0
+      while [ "$i" -lt 20 ]; do
+        /usr/sbin/tailscale set --relay-server-port="$relay_target" >/dev/null 2>&1 && exit 0
+        sleep 1
+        i=$((i + 1))
+      done
+    ) &
+  fi
 }
 
 stop_service() {
